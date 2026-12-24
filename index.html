@@ -1102,12 +1102,17 @@
     '그럼': 1, '이름': 1, '마음': 1, '다음': 1, '처음': 1, '요즘': 1, '가끔': 1,
     '사실': 1, '웃음': 1, '죽음': 1, '믿음': 1, '걸음': 1, '얼음': 1, '젊음': 1,
     '아이템': 1, '시스템': 1, '아침': 1, '점심': 1, '밤': 1, '봄': 1, '꿈': 1,
-    '힘': 1, '몸': 1, '맘': 1, '숨': 1, '짐': 1, '감': 1, '음': 1
+    '힘': 1, '몸': 1, '맘': 1, '숨': 1, '짐': 1, '감': 1, '음': 1,
+    '사람': 1, '제품': 1, '요금': 1, '상품': 1, '물품': 1, '부품': 1, '예약금': 1, '자금': 1,
+    '경험': 1, '관심': 1, '위험': 1, '시점': 1, '점': 1, '팀': 1, '손님': 1, '사장님': 1,
+    '도움': 1, '느낌': 1, '때문': 1, '모임': 1, '잠': 1, '삶': 1, '녹음': 1, '발음': 1,
+    '알림': 1, '흔들림': 1, '맞춤': 1, '포함': 1, '플랫폼': 1, '커리큘럼': 1, '인스타그램': 1, '앨범': 1, '숏폼': 1
   };
 
   function eumWord(w) {
     if (!w) return w;
     if (STOP_EUM[w]) return w;
+    if (/님$/.test(w)) return w; // 사장님·원장님·고객님 같은 호칭은 어미로 보지 않음
     var n = w.length;
     var lastCode = w.charCodeAt(n - 1) - 0xAC00;
     if (lastCode < 0 || lastCode > 11171) return w;
@@ -1150,9 +1155,19 @@
     var t = s, end = '', m;
     m = t.match(/\s+$/);
     if (m) { end = m[0] + end; t = t.slice(0, t.length - m[0].length); }
-    m = t.match(/[.!?]+$/);
-    if (m) { end = m[0] + end; t = t.slice(0, t.length - m[0].length); }
-    m = t.match(/[)\]"'”’』]+$/);
+    // 문장 끝 괄호 주석(예: "받음(가설).")은 그대로 두고 그 앞 단어를 문장 끝으로 보고 바꿈
+    for (var g = 0; g < 4; g++) {
+      m = t.match(/[.!?]+$/);
+      if (m) { end = m[0] + end; t = t.slice(0, t.length - m[0].length); continue; }
+      m = t.match(/([)\]])$/);
+      if (m) {
+        var open = m[1] === ')' ? '(' : '[';
+        var oi = t.lastIndexOf(open);
+        if (oi > 0) { end = t.slice(oi) + end; t = t.slice(0, oi); continue; }
+      }
+      break;
+    }
+    m = t.match(/["'”’』]+$/);
     if (m) { end = m[0] + end; t = t.slice(0, t.length - m[0].length); }
     m = t.match(/[.!?]+$/);
     if (m) { end = m[0] + end; t = t.slice(0, t.length - m[0].length); }
@@ -1234,11 +1249,17 @@
     }
     return out.trim();
   }
-  function fit100(parts) {
+  function fit100(parts, conv) {
     var out = '';
     for (var i = 0; i < parts.length; i++) {
       var p = String(parts[i] || '').trim();
       if (!p) continue;
+      if (conv) p = conv(p); // 100자 기준은 최종 문체(정중체)로 바꾼 뒤의 길이로 잰다
+      if (!out && p.length > 100) {
+        // 첫 문장이 100자를 넘으면 통째로 버리지 않고 100자에서 자른다
+        out = p.slice(0, 100).trim();
+        continue;
+      }
       var cand = out ? out + ' ' + p : p;
       if (cand.length <= 100) out = cand;
     }
@@ -1305,7 +1326,8 @@
 
     var memoTxt = String(getP('calc:memo', '') || '').trim();
 
-    var q1 = fit100([fs('cust'), fs('sol'), fs('money')]);
+    var conv = (tone === 'jeong') ? eumToJeong : jeongToEum;
+    var q1 = fit100([fs('cust'), fs('sol'), fs('money')], conv);
 
     var q2 = '[고객과 문제]\n' + bt('cust') + '\n' + bt('prob') +
       '\n\n[배경이 된 경험]\n' + bt('founder');
@@ -1320,18 +1342,28 @@
     q32lines.push(bt('money'));
     q32lines.push('');
     q32lines.push('[첫해 매출 산출]');
-    q32lines.push('- 접근가능 고객: ' + nf(c.reach) + '곳');
-    q32lines.push('- 첫해 침투율: ' + numStr(c.pen) + '% → 첫해 목표 고객 ' + numStr(r.target) + '곳');
-    q32lines.push('- 월 단가 ' + nf(c.price) + '원 × 이용 ' + numStr(c.months) + '개월 = 고객 1곳당 ' + nf(c.price * c.months) + '원');
-    q32lines.push('- 첫해 예상 매출(SOM): ' + wonStr(r.som) + ' (' + numStr(r.target) + '곳 × 월 ' + nf(c.price) + '원 × ' + numStr(c.months) + '개월)');
-    q32lines.push('- LAM(접근가능 시장, 연): ' + wonStr(r.lam) + ' (' + nf(c.reach) + '곳 × 월 ' + nf(c.price) + '원 × 12개월)');
-    q32lines.push('- 1단위당 남는 돈: ' + wonStr(r.unitNet) + ' (월 단가 ' + nf(c.price) + '원 − 변동비 ' + nf(c.varcost) + '원' +
-      (r.margin !== null ? ', 마진 ' + numStr(r.margin) + '%' : '') + ')');
-    if (r.bep !== null) {
-      q32lines.push('- 손익분기점(BEP): ' + nf(r.bep) + '곳 (월 고정비 ' + nf(c.fixed) + '원 ÷ 1단위당 남는 돈 ' + nf(r.unitNet) + '원)');
-      if (r.target > 0 && r.bep > 0) q32lines.push('- 첫해 목표 고객은 BEP의 ' + numStr(r.target / r.bep) + '배임');
+    var calcReady = c.reach > 0 && c.price > 0 && c.months > 0;
+    if (!calcReady) {
+      var missCalc = [];
+      if (!(c.reach > 0)) missCalc.push('접근가능 고객수');
+      if (!(c.price > 0)) missCalc.push('월 단가');
+      if (!(c.months > 0)) missCalc.push('이용개월');
+      q32lines.push('- [계산 전] ② 시장·BEP 탭에서 ' + missCalc.join('·') + ' 값을 넣으면 첫해 매출·LAM·BEP가 자동으로 계산됨.');
+      q32lines.push('- 계산을 넣기 전에는 숫자를 적지 않고 비워 둠.');
     } else {
-      q32lines.push('- 손익분기점(BEP): 계산 불가 (월 단가가 변동비보다 커야 함)');
+      q32lines.push('- 접근가능 고객: ' + nf(c.reach) + '곳');
+      q32lines.push('- 첫해 침투율: ' + numStr(c.pen) + '% → 첫해 목표 고객 ' + numStr(r.target) + '곳');
+      q32lines.push('- 월 단가 ' + nf(c.price) + '원 × 이용 ' + numStr(c.months) + '개월 = 고객 1곳당 ' + nf(c.price * c.months) + '원');
+      q32lines.push('- 첫해 예상 매출(SOM): ' + wonStr(r.som) + ' (' + numStr(r.target) + '곳 × 월 ' + nf(c.price) + '원 × ' + numStr(c.months) + '개월)');
+      q32lines.push('- LAM(접근가능 시장, 연): ' + wonStr(r.lam) + ' (' + nf(c.reach) + '곳 × 월 ' + nf(c.price) + '원 × 12개월)');
+      q32lines.push('- 1단위당 남는 돈: ' + nf(r.unitNet) + '원 (월 단가 ' + nf(c.price) + '원 − 변동비 ' + nf(c.varcost) + '원' +
+        (r.margin !== null ? ', 마진 ' + numStr(r.margin) + '%' : '') + ')');
+      if (r.bep !== null) {
+        q32lines.push('- 손익분기점(BEP): ' + nf(r.bep) + '곳 (월 고정비 ' + nf(c.fixed) + '원 ÷ 1단위당 남는 돈 ' + nf(r.unitNet) + '원)');
+        if (r.target > 0 && r.bep > 0) q32lines.push('- 첫해 목표 고객은 BEP의 ' + numStr(r.target / r.bep) + '배임');
+      } else {
+        q32lines.push('- 손익분기점(BEP): 계산 불가 (월 단가가 변동비보다 커야 함)');
+      }
     }
     q32lines.push('');
     q32lines.push('[가정과 출처]');
@@ -1372,10 +1404,10 @@
     var team = String(getP('x:team', '') || '').trim();
     var q9 = '본인을 제외한 팀원 수: ' + (team || '0명');
 
-    var q10 = fit100([fs('sol'), fs('prob'), fs('money')]);
+    var q10 = fit100([fs('sol'), fs('prob'), fs('money')], conv);
 
     var raw = [
-      { code: 'Q1', text: q1 },
+      { code: 'Q1', text: q1, fitted: true },
       { code: 'Q2', text: q2 },
       { code: 'Q3-1', text: q31 },
       { code: 'Q3-2', text: q32 },
@@ -1386,10 +1418,10 @@
       { code: 'Q7', text: q7 },
       { code: 'Q8', text: q8 },
       { code: 'Q9', text: q9 },
-      { code: 'Q10', text: q10 }
+      { code: 'Q10', text: q10, fitted: true }
     ];
     return raw.map(function (it) {
-      return { code: it.code, text: (tone === 'jeong' ? eumToJeong(it.text) : jeongToEum(it.text)) };
+      return { code: it.code, text: it.fitted ? it.text : conv(it.text) };
     });
   }
 
